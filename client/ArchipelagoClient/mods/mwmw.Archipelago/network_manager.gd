@@ -23,11 +23,18 @@ var _password = null
 var _status = null
 var _game = null
 var _seed_name = null
+# per-game datapackage checksums from RoomInfo, so unchanged games can be read from the local cache
+var datapackage_checksums = {}
+# bumped on every connection attempt so work left over from an older connection can tell it's stale
+var connection_id = 0
 
 
 func _ready():
 	set_process(false)
-	_socket.set_buffers(2048, 1024, 2048, 1024)
+	# incoming buffer in KB; this is also the largest single message we can receive. Some games
+	# have datapackages of several MB, and anything over the limit makes Godot silently stop
+	# reading the socket, so leave plenty of headroom.
+	_socket.set_buffers(16384, 1024, 2048, 1024)
 	TimeoutTimer.set_wait_time(10.0)
 	add_child(TimeoutTimer)
 	
@@ -42,6 +49,7 @@ func _ready():
 
 func connect_to_server(url, port, slot_name, password, game):
 	disconnect_from_server()
+	connection_id += 1
 	_set_status("Attempting connection...")
 	
 	_url = url
@@ -186,6 +194,7 @@ func _on_data_received():
 			TimeoutTimer.stop()
 			secure = true
 			_seed_name = obj.seed_name
+			datapackage_checksums = obj.get("datapackage_checksums", {})
 			FileManager.inventory_loc = "user://ap_data/seeds/inv_" + _seed_name + ".save"
 			send_packet('[{"cmd": "Connect", "password": "' + _password + '", "game": "' + _game + '", "name": "' + slot_name + '", "uuid": "' + slot_name + '", "items_handling": 3, "tags": [], "version": {"build": 1, "class": "Version", "major": 5, "minor": 0}, "slot_data": true}]')
 			
